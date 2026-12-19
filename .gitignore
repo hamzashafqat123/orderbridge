@@ -1,0 +1,26 @@
+# Build output
+bin/
+obj/
+out/
+publish/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Test results
+TestResults/
+*.trx
+coverage*/
+
+# Local data
+*.db
+*.db-shm
+*.db-wal
+
+# Secrets
+.env
+appsettings.*.local.json

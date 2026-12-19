@@ -1,0 +1,33 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-orderbridge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-orderbridge}
+      POSTGRES_DB: ${POSTGRES_DB:-orderbridge}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-orderbridge} -d ${POSTGRES_DB:-orderbridge}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    ports:
+      - "8202:8202"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__Provider: Postgres
+      ConnectionStrings__OrderBridge: "Host=db;Port=5432;Database=${POSTGRES_DB:-orderbridge};Username=${POSTGRES_USER:-orderbridge};Password=${POSTGRES_PASSWORD:-orderbridge}"
+      Shop__WebhookSecret: ${SHOP_WEBHOOK_SECRET:?Set SHOP_WEBHOOK_SECRET in .env}
+      Erp__BaseUrl: http://localhost:8202/
+      Demo__Enabled: "true"
+      Demo__Seed: "true"
+
+volumes:
+  pgdata:

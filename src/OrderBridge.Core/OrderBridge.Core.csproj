@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Domain, mapping rules and ports. No framework or infrastructure dependencies. -->
+</Project>

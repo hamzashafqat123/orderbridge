@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrderBridge · eCommerce to ERP order sync</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cream: #f1eee8; --paper: #f8f6f2; --ink: #0b0b0b; --muted: #5d5a55; --line: #dcd7ce;
+    --teal: #0e4f4a; --teal-soft: #dce8e5; --coral: #ff6f5e; --coral-soft: #ffe4df;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--cream); color: var(--ink); font: 15px/1.5 "Inter Tight", system-ui, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 32px 28px 60px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+  h1 { font: 400 56px/1 "Instrument Serif", Georgia, serif; margin: 0; letter-spacing: -0.5px; }
+  h1 em { color: var(--teal); }
+  h2 { font: 400 26px/1.1 "Instrument Serif", Georgia, serif; margin: 0 0 12px; }
+  .lede { color: var(--muted); max-width: 640px; margin: 10px 0 0; }
+  .links { display: flex; gap: 16px; align-items: center; font-size: 14px; }
+  .links a { color: var(--teal); font-weight: 500; text-decoration: none; border-bottom: 1px solid currentColor; }
+  .health { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+  .dot.ok { background: var(--teal); } .dot.bad { background: var(--coral); }
+
+  .flow { display: flex; align-items: center; gap: 8px; margin: 26px 0 22px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .flow span.step { border: 1px solid var(--line); background: var(--paper); padding: 5px 11px; border-radius: 999px; color: var(--ink); }
+  .flow span.arrow { color: var(--coral); }
+
+  .grid { display: grid; grid-template-columns: 1fr 340px; gap: 20px; }
+  @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+
+  .counters { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; margin-bottom: 20px; }
+  @media (max-width: 980px) { .counters { grid-template-columns: repeat(4, 1fr); } }
+  .counter { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .counter .label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .counter .value { font: 400 36px/1.1 "Instrument Serif", Georgia, serif; margin-top: 4px; }
+  .counter.synced .value { color: var(--teal); }
+  .counter.dead .value { color: #c4402f; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; padding: 0 10px 10px; border-bottom: 1px solid var(--line); }
+  td { padding: 10px; border-bottom: 1px solid #ebe7df; vertical-align: middle; }
+  tbody tr { cursor: pointer; } tbody tr:hover { background: #f1eee8; } tbody tr.selected { background: var(--teal-soft); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; }
+  .muted { color: var(--muted); }
+
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; border: 1px solid transparent; }
+  .pill.Received { border-color: #bdb7ad; color: var(--ink); }
+  .pill.Queued { background: var(--teal-soft); color: var(--teal); }
+  .pill.Synced { background: var(--teal); color: var(--cream); }
+  .pill.Retrying { background: var(--coral-soft); color: #a8382a; border-color: var(--coral); }
+  .pill.DeadLettered { background: var(--coral); color: var(--ink); }
+  .pill.Succeeded { background: var(--teal-soft); color: var(--teal); }
+  .pill.Failed, .pill.Rejected, .pill.ValidationFailed { background: var(--coral-soft); color: #a8382a; }
+
+  button { font: 500 14px "Inter Tight", sans-serif; border-radius: 999px; padding: 9px 18px; cursor: pointer; border: 1px solid var(--teal); }
+  button.primary { background: var(--teal); color: var(--cream); }
+  button.primary:hover { background: #0a3d39; }
+  button.ghost { background: transparent; color: var(--teal); padding: 5px 12px; font-size: 13px; }
+  button:disabled { opacity: .5; cursor: default; }
+
+  .control { margin-top: 18px; }
+  .control label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .control label b { color: var(--ink); font-weight: 600; }
+  input[type=range] { width: 100%; accent-color: var(--coral); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .side > .card + .card { margin-top: 20px; }
+
+  .dl { border-top: 1px solid #ebe7df; padding: 10px 0; display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+  .dl:first-of-type { border-top: 0; }
+  .dl > div { min-width: 0; overflow-wrap: anywhere; }
+  .dl > button { flex-shrink: 0; }
+  .dl .err { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .table-wrap { overflow-x: auto; }
+  .empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
+
+  #detail { margin-top: 20px; display: none; }
+  #detail.open { display: block; }
+  .detail-head { display: flex; justify-content: space-between; align-items: baseline; }
+  pre { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow: auto; max-height: 300px; font-size: 12px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 980px) { .cols { grid-template-columns: 1fr; } }
+  footer { margin-top: 34px; font-size: 13px; color: var(--muted); }
+  footer a { color: var(--teal); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Order<em>Bridge</em></h1>
+      <p class="lede">A resilient integration service that syncs eCommerce orders into an ERP as sales orders.
+        Signed webhooks in, transactional outbox, queue, retries with backoff and a circuit breaker, dead letters with replay.</p>
+    </div>
+    <div class="links">
+      <span class="health"><span id="healthDot" class="dot"></span><span id="healthText">checking</span></span>
+      <a href="/swagger">API docs</a>
+      <a href="/api/metrics">Metrics JSON</a>
+    </div>
+  </header>
+
+  <div class="flow" aria-label="Processing pipeline">
+    <span class="step">Shop webhook (HMAC)</span><span class="arrow">&rarr;</span>
+    <span class="step">Order + outbox (1 transaction)</span><span class="arrow">&rarr;</span>
+    <span class="step">Queue</span><span class="arrow">&rarr;</span>
+    <span class="step">Worker: map SKU &amp; country</span><span class="arrow">&rarr;</span>
+    <span class="step">ERP client (retry, timeout, breaker)</span><span class="arrow">&rarr;</span>
+    <span class="step">Sales order / dead letter</span>
+  </div>
+
+  <div class="counters" id="counters"></div>
+
+  <div class="grid">
+    <main>
+      <div class="card">
+        <h2>Orders</h2>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>Order</th><th>Ship to</th><th class="num">Lines</th><th class="num">Total</th>
+            <th>Status</th><th class="num">Attempts</th><th>ERP document</th><th>Updated</th>
+          </tr></thead>
+          <tbody id="orders"><tr><td colspan="8" class="empty">Loading&hellip;</td></tr></tbody>
+        </table></div>
+      </div>
+
+      <div class="card" id="detail">
+        <div class="detail-head">
+          <h2 id="detailTitle">Order</h2>
+          <button class="ghost" onclick="closeDetail()">Close</button>
+        </div>
+        <div id="detailMeta" class="muted" style="font-size:13px;margin-bottom:12px"></div>
+        <table>
+          <thead><tr><th>#</th><th>Status</th><th>Started</th><th class="num">Duration</th><th>ERP document</th><th>Error</th></tr></thead>
+          <tbody id="attempts"></tbody>
+        </table>
+        <div class="cols" style="margin-top:16px">
+          <div><div class="muted" style="font-size:12px;margin-bottom:6px">Mapped SAP sales order payload</div><pre id="salesOrder"></pre></div>
+          <div><div class="muted" style="font-size:12px;margin-bottom:6px">Shop webhook payload (as received)</div><pre id="shopPayload"></pre></div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="side">
+      <div class="card">
+        <h2>Try it</h2>
+        <button class="primary" id="simulate" onclick="simulate()">Simulate 20 orders</button>
+        <div class="hint" id="simulateHint">About 1 in 10 simulated orders has an unmapped SKU and is dead-lettered without retries.</div>
+        <div class="control">
+          <label for="failure">ERP failure rate <b id="failureValue">-</b></label>
+          <input type="range" id="failure" min="0" max="100" step="5" value="10">
+        </div>
+        <div class="control">
+          <label for="latency">ERP latency <b id="latencyValue">-</b></label>
+          <input type="range" id="latency" min="0" max="2000" step="50" value="150">
+        </div>
+        <div class="hint">Raise the failure rate to 70%+ and simulate: Polly retries inside each call, the worker reschedules with backoff, the breaker opens, and orders end up in dead letters.</div>
+      </div>
+
+      <div class="card">
+        <h2>Dead letters</h2>
+        <div id="deadLetters"><div class="empty">Loading&hellip;</div></div>
+      </div>
+    </aside>
+  </div>
+
+  <footer>Hamza Shafqat · <a href="https://hamza-shafqat.pages.dev">hamza-shafqat.pages.dev</a> · ASP.NET Core 8, EF Core, Polly. The ERP on this page is a built-in mock.</footer>
+</div>
+
+<script>
+const statusLabel = { Received: "Received", Queued: "Queued", Synced: "Synced", Retrying: "Retrying", DeadLettered: "Dead-lettered" };
+let selectedId = null;
+
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pill = s => `<span class="pill ${esc(s)}">${esc(statusLabel[s] ?? s)}</span>`;
+const time = iso => iso ? new Date(iso.endsWith("Z") ? iso : iso + "Z").toLocaleTimeString() : "";
+const money = (v, cur) => `${Number(v).toFixed(2)} ${esc(cur)}`;
+
+async function getJson(url, options) {
+  const res = await fetch(url, options);
+  if (!res.ok) throw new Error(`${url} -> ${res.status}`);
+  return res.json();
+}
+
+function renderCounters(m) {
+  const s = m.byStatus;
+  const items = [
+    ["Received", s.Received, ""], ["Queued", s.Queued, ""], ["Synced", s.Synced, "synced"],
+    ["Retrying", s.Retrying, ""], ["Dead-lettered", s.DeadLettered, "dead"],
+    ["Avg ERP latency", m.avgErpLatencyMs == null ? "-" : Math.round(m.avgErpLatencyMs) + " ms", ""],
+    ["Attempt success", m.attemptSuccessRate == null ? "-" : Math.round(m.attemptSuccessRate * 100) + "%", ""],
+  ];
+  document.getElementById("counters").innerHTML = items.map(([label, value, cls]) =>
+    `<div class="counter ${cls}"><div class="label">${label}</div><div class="value">${esc(value)}</div></div>`).join("");
+}
+
+function renderOrders(page) {
+  const body = document.getElementById("orders");
+  if (!page.items.length) { body.innerHTML = `<tr><td colspan="8" class="empty">No orders yet. Click "Simulate 20 orders".</td></tr>`; return; }
+  body.innerHTML = page.items.map(o => `
+    <tr data-id="${o.id}" class="${o.id === selectedId ? "selected" : ""}" onclick="openDetail('${o.id}')" title="${esc(o.lastError ?? "")}">
+      <td><b>${esc(o.orderName)}</b></td>
+      <td>${esc(o.countryCode)}</td>
+      <td class="num">${o.lineCount}</td>
+      <td class="num">${money(o.totalPrice, o.currency)}</td>
+      <td>${pill(o.status)}</td>
+      <td class="num">${o.attemptCount}</td>
+      <td class="mono">${esc(o.erpDocumentNumber ?? (o.status === "Retrying" && o.nextAttemptAt ? "next " + time(o.nextAttemptAt) : ""))}</td>
+      <td class="muted">${time(o.updatedAt)}</td>
+    </tr>`).join("");
+}
+
+function renderDeadLetters(items) {
+  const el = document.getElementById("deadLetters");
+  if (!items.length) { el.innerHTML = `<div class="empty">Nothing here. Every order made it into the ERP.</div>`; return; }
+  el.innerHTML = items.map(d => `
+    <div class="dl">
+      <div>
+        <b>${esc(d.orderName)}</b> <span class="muted" style="font-size:12px">${esc(d.reason)} · ${d.attempts} attempt(s)</span>
+        <div class="err">${esc(d.error)}</div>
+      </div>
+      <button class="ghost" onclick="replay('${d.id}', this)">Replay</button>
+    </div>`).join("");
+}
+
+async function refresh() {
+  try {
+    const [metrics, orders, deadLetters] = await Promise.all([
+      getJson("/api/metrics"), getJson("/api/orders?pageSize=20"), getJson("/api/dead-letters")]);
+    renderCounters(metrics); renderOrders(orders); renderDeadLetters(deadLetters);
+    if (selectedId) await loadDetail(selectedId);
+  } catch (e) { console.warn(e); }
+}
+
+async function refreshHealth() {
+  const dot = document.getElementById("healthDot"), text = document.getElementById("healthText");
+  try { const h = await getJson("/health"); dot.className = "dot ok"; text.textContent = h.status.toLowerCase(); }
+  catch { dot.className = "dot bad"; text.textContent = "unhealthy"; }
+}
+
+async function openDetail(id) { selectedId = id; await loadDetail(id); document.getElementById("detail").classList.add("open"); refresh(); }
+function closeDetail() { selectedId = null; document.getElementById("detail").classList.remove("open"); refresh(); }
+
+async function loadDetail(id) {
+  const d = await getJson(`/api/orders/${id}`);
+  document.getElementById("detailTitle").innerHTML = `${esc(d.order.orderName)} ${pill(d.order.status)}`;
+  document.getElementById("detailMeta").innerHTML =
+    `Shop order ${d.order.shopOrderId} · correlation id <span class="mono">${esc(d.correlationId)}</span>` +
+    (d.order.lastError ? ` · last error: ${esc(d.order.lastError)}` : "");
+  document.getElementById("attempts").innerHTML = d.attempts.length ? d.attempts.map(a => `
+    <tr><td>${a.attemptNumber}</td><td>${pill(a.status)}</td><td class="muted">${time(a.startedAt)}</td>
+    <td class="num">${a.durationMs} ms</td><td class="mono">${esc(a.erpDocumentNumber ?? "")}</td><td class="muted">${esc(a.error ?? "")}</td></tr>`).join("")
+    : `<tr><td colspan="6" class="empty">No attempts yet.</td></tr>`;
+  document.getElementById("salesOrder").textContent = d.salesOrder ? JSON.stringify(d.salesOrder, null, 2) : "(not mapped)";
+  document.getElementById("shopPayload").textContent = JSON.stringify(d.shopPayload, null, 2);
+}
+
+async function simulate() {
+  const btn = document.getElementById("simulate"); btn.disabled = true;
+  try {
+    const r = await getJson("/api/demo/simulate?count=20", { method: "POST" });
+    document.getElementById("simulateHint").textContent = `Created ${r.created} orders (${r.withUnmappedSku} with an unmapped SKU).`;
+    await refresh();
+  } finally { btn.disabled = false; }
+}
+
+async function replay(id, btn) {
+  btn.disabled = true;
+  try { await fetch(`/api/dead-letters/${id}/replay`, { method: "POST" }); await refresh(); } finally { btn.disabled = false; }
+}
+
+const failure = document.getElementById("failure"), latency = document.getElementById("latency");
+function showSliders() {
+  document.getElementById("failureValue").textContent = failure.value + "%";
+  document.getElementById("latencyValue").textContent = latency.value + " ms";
+}
+async function saveSliders() {
+  showSliders();
+  await getJson("/api/config/mock-erp", {
+    method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ failureRate: Number(failure.value) / 100, latencyMs: Number(latency.value) }),
+  });
+}
+failure.addEventListener("input", showSliders); latency.addEventListener("input", showSliders);
+failure.addEventListener("change", saveSliders); latency.addEventListener("change", saveSliders);
+
+(async function init() {
+  try {
+    const cfg = await getJson("/api/config/mock-erp");
+    failure.value = Math.round(cfg.failureRate * 100); latency.value = cfg.latencyMs;
+  } catch { }
+  showSliders(); refresh(); refreshHealth();
+  setInterval(refresh, 2000); setInterval(refreshHealth, 10000);
+})();
+</script>
+</body>
+</html>
